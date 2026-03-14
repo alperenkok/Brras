@@ -2,142 +2,193 @@
 <html lang="tr">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Penaltı Oyunu</title>
-
+<title>3D Futbol Oyunu</title>
 <style>
-
-body{
-background:#0b7a2f;
-text-align:center;
-font-family:Arial;
+body{margin:0;overflow:hidden;background:#000}
+#ui{
+position:absolute;
+top:10px;
+left:10px;
 color:white;
+font-family:Arial;
+font-size:20px;
 }
-
-h1{
-margin-top:20px;
-}
-
-#goal{
-width:320px;
-height:200px;
-background:white;
-margin:30px auto;
-border:5px solid black;
-position:relative;
-overflow:hidden;
-}
-
-#keeper{
-width:60px;
-height:60px;
-background:blue;
-position:absolute;
-bottom:0;
-left:130px;
-border-radius:10px;
-transition:0.4s;
-}
-
-#ball{
-width:25px;
-height:25px;
-background:black;
-border-radius:50%;
-position:absolute;
-bottom:-30px;
-left:145px;
-transition:0.4s;
-}
-
 button{
-padding:15px;
-margin:10px;
-font-size:18px;
-border:none;
-border-radius:10px;
+font-size:16px;
+padding:8px;
+margin-top:5px;
 }
-
-#score{
-font-size:22px;
-margin-top:20px;
-}
-
 </style>
 </head>
 
 <body>
 
-<h1>⚽ Penaltı Oyunu</h1>
-
-<div id="goal">
-
-<div id="keeper"></div>
-<div id="ball"></div>
-
+<div id="ui">
+Skor: <span id="score">0</span>
+<br>
+<button onclick="shoot()">Şut</button>
+<button onclick="curveShoot()">Falsolu Şut</button>
 </div>
 
-<p>Şut yönü seç</p>
-
-<button onclick="shoot('left')">⬅</button>
-<button onclick="shoot('center')">⬆</button>
-<button onclick="shoot('right')">➡</button>
-
-<div id="score">
-
-Sen: <span id="player">0</span>
-|
-Kaleci: <span id="keeperScore">0</span>
-
-</div>
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
 
 <script>
 
-let player=0
-let keeper=0
+let scene=new THREE.Scene()
+let camera=new THREE.PerspectiveCamera(60,window.innerWidth/window.innerHeight,0.1,1000)
 
-function shoot(dir){
+let renderer=new THREE.WebGLRenderer({antialias:true})
+renderer.setSize(window.innerWidth,window.innerHeight)
+document.body.appendChild(renderer.domElement)
 
-let keeperDiv=document.getElementById("keeper")
-let ball=document.getElementById("ball")
+camera.position.set(0,6,12)
+camera.lookAt(0,0,0)
 
-let positions=["left","center","right"]
-let random=positions[Math.floor(Math.random()*3)]
+const light=new THREE.DirectionalLight(0xffffff,1)
+light.position.set(5,10,5)
+scene.add(light)
 
-if(random=="left") keeperDiv.style.left="10px"
-if(random=="center") keeperDiv.style.left="130px"
-if(random=="right") keeperDiv.style.left="250px"
+scene.add(new THREE.AmbientLight(0xffffff,0.5))
 
-if(dir=="left") ball.style.left="20px"
-if(dir=="center") ball.style.left="145px"
-if(dir=="right") ball.style.left="270px"
+/* SAHA */
 
-ball.style.bottom="160px"
+const fieldGeo=new THREE.PlaneGeometry(40,20)
+const fieldMat=new THREE.MeshPhongMaterial({color:0x2e8b57})
+const field=new THREE.Mesh(fieldGeo,fieldMat)
+field.rotation.x=-Math.PI/2
+scene.add(field)
 
-setTimeout(()=>{
+/* KALE */
 
-if(dir==random){
+const goalGeo=new THREE.BoxGeometry(6,3,0.3)
+const goalMat=new THREE.MeshPhongMaterial({color:0xffffff})
+const goal=new THREE.Mesh(goalGeo,goalMat)
 
-keeper++
-alert("🧤 Kaleci Kurtardı!")
+goal.position.set(0,1.5,-9)
 
-}else{
+scene.add(goal)
 
-player++
-alert("⚽ GOOOL!")
+/* TOP */
+
+const ballGeo=new THREE.SphereGeometry(0.3,32,32)
+const ballMat=new THREE.MeshStandardMaterial({color:0xffffff})
+const ball=new THREE.Mesh(ballGeo,ballMat)
+
+ball.position.set(0,0.3,5)
+
+scene.add(ball)
+
+/* OYUNCU */
+
+const playerGeo=new THREE.BoxGeometry(0.8,1.8,0.8)
+const playerMat=new THREE.MeshStandardMaterial({color:0x0000ff})
+const player=new THREE.Mesh(playerGeo,playerMat)
+
+player.position.set(0,0.9,6)
+
+scene.add(player)
+
+/* KALECI */
+
+const keeperGeo=new THREE.BoxGeometry(1,2,1)
+const keeperMat=new THREE.MeshStandardMaterial({color:0xff0000})
+const keeper=new THREE.Mesh(keeperGeo,keeperMat)
+
+keeper.position.set(0,1,-8)
+
+scene.add(keeper)
+
+/* TARAFTAR BLOKLARI */
+
+function createCrowd(x,z){
+const geo=new THREE.BoxGeometry(10,3,3)
+const mat=new THREE.MeshStandardMaterial({color:0x444444})
+const crowd=new THREE.Mesh(geo,mat)
+crowd.position.set(x,1.5,z)
+scene.add(crowd)
+}
+
+createCrowd(-12,-5)
+createCrowd(12,-5)
+createCrowd(-12,5)
+createCrowd(12,5)
+
+/* SES */
+
+let goalSound=new Audio("https://actions.google.com/sounds/v1/crowds/stadium_crowd_cheer.ogg")
+
+/* TOP FİZİĞİ */
+
+let velocity=new THREE.Vector3()
+let curve=0
+let score=0
+
+function shoot(){
+velocity.set(0,0,-0.4)
+curve=0
+}
+
+function curveShoot(){
+velocity.set(0,0,-0.35)
+curve=0.02
+}
+
+/* KONTROLLER */
+
+document.addEventListener("keydown",e=>{
+
+if(e.key=="ArrowLeft") player.position.x-=0.3
+if(e.key=="ArrowRight") player.position.x+=0.3
+if(e.key=="ArrowUp") player.position.z-=0.3
+if(e.key=="ArrowDown") player.position.z+=0.3
+
+})
+
+/* OYUN LOOP */
+
+function animate(){
+
+requestAnimationFrame(animate)
+
+/* KALECI HAREKET */
+
+keeper.position.x=Math.sin(Date.now()*0.002)*2
+
+/* TOP HAREKET */
+
+ball.position.add(velocity)
+ball.position.x+=curve
+
+velocity.multiplyScalar(0.99)
+
+/* GOL ALGILAMA */
+
+if(ball.position.z<-8.5 && Math.abs(ball.position.x)<2.5){
+
+score++
+document.getElementById("score").innerText=score
+goalSound.play()
+
+ball.position.set(0,0.3,5)
+velocity.set(0,0,0)
 
 }
 
-document.getElementById("player").innerText=player
-document.getElementById("keeperScore").innerText=keeper
+/* KALECI KURTARMA */
 
-ball.style.bottom="-30px"
+if(ball.position.distanceTo(keeper.position)<1.2){
 
-},400)
+ball.position.set(0,0.3,5)
+velocity.set(0,0,0)
 
 }
+
+renderer.render(scene,camera)
+
+}
+
+animate()
 
 </script>
-
 </body>
 </html>
